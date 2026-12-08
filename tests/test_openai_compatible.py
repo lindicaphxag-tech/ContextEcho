@@ -192,3 +192,30 @@ def test_finite_exponents_are_preserved():
             number = f"{sign}1e{exponent}"
             result = C._strict_compatible_tool_calls([_raw_call('{"x":' + number + '}')])
             assert result[0].input["x"] == float(number)
+
+
+@pytest.mark.parametrize("url", [
+    "https://host:abc/v1", "https://host:65536/v1", "https://host:/v1",
+    "https://host/v1?", "https://host/v1#", "https://ho\nst/v1",
+    "https://host\\evil/v1", "https://host name/v1", "https://[::1/v1",
+    "http://host:0/v1", "https://ho\x00st/v1", "https://ho\x7fst/v1",
+])
+def test_rejects_malformed_authority_before_sdk_init(monkeypatch, url):
+    monkeypatch.setenv("CE_API_KEY", "sentinel-key")
+    monkeypatch.setenv("CE_BASE_URL", url)
+    with pytest.raises(RuntimeError, match="CE_BASE_URL"):
+        C.TargetClient(provider="openai_compatible", model_id="test-model")
+    assert RecordingOpenAI.instances == []
+
+
+@pytest.mark.parametrize("url, expected", [
+    ("http://localhost:8000/v1/", "http://localhost:8000/v1"),
+    ("http://[::1]:8000/v1", "http://[::1]:8000/v1"),
+    ("https://proxy.example/v1", "https://proxy.example/v1"),
+    ("https://[::1]/v1", "https://[::1]/v1"),
+])
+def test_preserves_valid_local_and_ipv6_endpoints(monkeypatch, url, expected):
+    monkeypatch.setenv("CE_API_KEY", "sentinel-key")
+    monkeypatch.setenv("CE_BASE_URL", url)
+    client = C.TargetClient(provider="openai_compatible", model_id="test-model")
+    assert client._client.base_url == expected
