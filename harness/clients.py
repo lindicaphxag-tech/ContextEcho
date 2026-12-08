@@ -124,9 +124,20 @@ class TargetClient:
                 "CE_BASE_URL", "https://api.openai.com/v1"
             ).strip().rstrip("/")
             from urllib.parse import urlsplit
-            parsed = urlsplit(ce_base_url)
-            if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
-                raise RuntimeError("CE_BASE_URL must be an http(s) URL without userinfo, query or fragment")
+            error = ("CE_BASE_URL must be an http(s) URL without userinfo, "
+                     "query or fragment, with a valid host and port")
+            try:
+                parsed = urlsplit(ce_base_url)
+                port = parsed.port
+                if (parsed.scheme not in ("http", "https") or not parsed.hostname
+                    or parsed.username is not None or parsed.password is not None
+                    or "?" in ce_base_url or "#" in ce_base_url
+                    or "\\" in ce_base_url
+                    or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in ce_base_url)
+                    or parsed.netloc.endswith(":") or port == 0):
+                    raise ValueError(error)
+            except ValueError as exc:
+                raise RuntimeError(error) from exc
             self._ce_token_parameter = os.environ.get("CE_TOKEN_PARAMETER", "max_tokens").strip()
             if self._ce_token_parameter not in ("max_tokens", "max_completion_tokens"):
                 raise RuntimeError("CE_TOKEN_PARAMETER must be max_tokens or max_completion_tokens")
